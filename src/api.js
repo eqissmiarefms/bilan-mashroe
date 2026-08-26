@@ -37,14 +37,14 @@ export async function whoami() {
   return callGet({ action: "whoami" });
 }
 
-export async function getProvinceData(province) {
-  return callGet({ action: "getProvinceData", province });
+export async function getProvinceData(province, year) {
+  return callGet({ action: "getProvinceData", province, year });
 }
 
-export async function saveProvinceData(province, data) {
-  return callPost("saveProvinceData", { province, data });
+export async function saveProvinceData(province, year, data) {
+  return callPost("saveProvinceData", { province, year, data });
 }
 
-export async function getAllProvincesData() {
-  return callGet({ action: "getAllData" });
+export async function getAllProvincesData(year) {
+  return callGet({ action: "getAllData", year });
 }

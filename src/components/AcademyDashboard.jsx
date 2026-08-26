@@ -1,27 +1,29 @@
 import { useEffect, useState } from 'react';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { PROVINCES, CYCLES, METRICS, PCT_DEFS, emptyCycleData, sumRaw, pct, fmtPct } from '../constants';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell, LabelList } from 'recharts';
+import { PROVINCES, CYCLES, METRICS, PCT_DEFS, emptyCycleData, sumRaw, pct, fmtPct, SCHOOL_YEARS, getDefaultSchoolYear } from '../constants';
 import { getAllProvincesData } from '../api';
 import * as XLSX from 'xlsx';
 
 export default function AcademyDashboard({ onLogout }) {
+  const [year, setYear] = useState(getDefaultSchoolYear());
   const [byProvince, setByProvince] = useState(null); // { province: {cycles: {...}, updatedAt} }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [selectedPct, setSelectedPct] = useState(PCT_DEFS[0].key);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [year]);
 
   function load() {
     setLoading(true);
     setError('');
-    getAllProvincesData()
+    getAllProvincesData(year)
       .then(setByProvince)
-      .catch(() => setError('تعذّر تحميل بيانات المديريات من الخادوم.'))
+      .catch(() => setError('تعذّر تحميل بيانات المديريات.'))
       .finally(() => setLoading(false));
   }
 
   if (loading) {
-    return <div className="center-loading"><div className="spinner"></div>جارٍ تحميل بيانات جميع المديريات...</div>;
+    return <div className="center-loading"><div className="spinner"></div>جارٍ تحميل بيانات جميع المديريات — السنة الدراسية {year}...</div>;
   }
   if (error) {
     return (
@@ -50,6 +52,16 @@ export default function AcademyDashboard({ onLogout }) {
     "النسبة": Number((pct(grandTotal[pd.num], grandTotal[pd.den]) || 0).toFixed(1))
   }));
 
+  // بيانات مؤشر النسبة المختار، لكل مديرية، مرتبة تنازليًا
+  const selectedDef = PCT_DEFS.find(p => p.key === selectedPct) || PCT_DEFS[0];
+  const pctByProvinceData = importedProvinces
+    .map(p => {
+      const t = sumRaw(CYCLES.map(c => byProvince[p].cycles[c] || emptyCycleData()));
+      const v = pct(t[selectedDef.num], t[selectedDef.den]);
+      return { name: p, value: v === null ? 0 : Number(v.toFixed(1)) };
+    })
+    .sort((a, b) => b.value - a.value);
+
   return (
     <div className="wrap">
       {importedProvinces.length < PROVINCES.length
@@ -58,8 +70,13 @@ export default function AcademyDashboard({ onLogout }) {
 
       <div className="card">
         <div className="card-head">
-          <h3><span className="dot"></span>حالة المديريات</h3>
-          <button className="btn btn-outline" onClick={load}>تحديث البيانات</button>
+          <h3><span className="dot"></span>حالة المديريات — السنة الدراسية {year}</h3>
+          <div className="btn-row" style={{ gap: 10 }}>
+            <select className="select-filter" value={year} onChange={e => setYear(e.target.value)}>
+              {SCHOOL_YEARS.map(y => <option key={y} value={y}>السنة الدراسية {y}</option>)}
+            </select>
+            <button className="btn btn-outline" onClick={load}>تحديث البيانات</button>
+          </div>
         </div>
         <div className="status-grid">
           {PROVINCES.map(p => {
@@ -86,7 +103,7 @@ export default function AcademyDashboard({ onLogout }) {
       </div>
 
       <div className="card">
-        <div className="card-head"><h3><span className="dot"></span>لوحة القيادة الجهوية</h3></div>
+        <div className="card-head"><h3><span className="dot"></span>لوحة القيادة</h3></div>
         <div className="kpi-grid">
           {PCT_DEFS.map(pd => {
             const v = pct(grandTotal[pd.num], grandTotal[pd.den]);
@@ -122,7 +139,7 @@ export default function AcademyDashboard({ onLogout }) {
                 );
               })}
               <tr className="total-row">
-                <td className="rowlabel">المجموع الجهوي</td>
+                <td className="rowlabel">المجموع</td>
                 {METRICS.map(m => <td key={m.key} className="num">{grandTotal[m.key]}</td>)}
                 {PCT_DEFS.map(pd => {
                   const v = pct(grandTotal[pd.num], grandTotal[pd.den]);
@@ -135,7 +152,7 @@ export default function AcademyDashboard({ onLogout }) {
       </div>
 
       <div className="card">
-        <div className="card-head"><h3><span className="dot"></span>المقارنة بين المديريات</h3></div>
+        <div className="card-head"><h3><span className="dot"></span>بيانات المديريات</h3></div>
         <div className="charts-grid">
           <div style={{ height: 300 }}>
             <ResponsiveContainer width="100%" height="100%">
@@ -165,9 +182,44 @@ export default function AcademyDashboard({ onLogout }) {
       </div>
 
       <div className="card">
-        <div className="card-head"><h3><span className="dot"></span>تصدير النتائج النهائية</h3></div>
+        <div className="card-head">
+          <h3><span className="dot"></span>النسب حسب المديرية الإقليمية (ترتيب تنازلي)</h3>
+          <select
+            className="select-filter"
+            value={selectedPct}
+            onChange={e => setSelectedPct(e.target.value)}
+          >
+            {PCT_DEFS.map(pd => (
+              <option key={pd.key} value={pd.key}>{pd.label}</option>
+            ))}
+          </select>
+        </div>
+        {pctByProvinceData.length === 0 ? (
+          <p className="muted">لا تتوفر بيانات كافية لعرض هذا الرسم بعد.</p>
+        ) : (
+          <div style={{ height: Math.max(260, pctByProvinceData.length * 46) }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={pctByProvinceData} layout="vertical" margin={{ left: 10, right: 30 }}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis type="number" domain={[0, 100]} unit="%" />
+                <YAxis type="category" dataKey="name" width={140} tick={{ fontFamily: 'Almarai', fontSize: 12 }} />
+                <Tooltip formatter={v => `${v}%`} />
+                <Bar dataKey="value" name={selectedDef.label} radius={[0, 6, 6, 0]}>
+                  <LabelList dataKey="value" position="right" formatter={v => `${v}%`} style={{ fontFamily: 'Almarai', fontSize: 12, fill: '#1B1D2B' }} />
+                  {pctByProvinceData.map((entry, idx) => (
+                    <Cell key={idx} fill={entry.value < 50 ? '#A63D40' : '#1F6F5C'} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <div className="card-head"><h3><span className="dot"></span>تحميل النتائج النهائية</h3></div>
         <div className="btn-row">
-          <button className="btn btn-gold" onClick={() => exportAcademyExcel(byProvince, perCycleTotals, grandTotal)}>تصدير Excel شامل</button>
+          <button className="btn btn-gold" onClick={() => exportAcademyExcel(year, byProvince, perCycleTotals, grandTotal)}>نحميل Excel شامل</button>
           <button className="btn btn-outline" onClick={() => window.print()}>طباعة / PDF</button>
           <button className="btn btn-ghost" onClick={onLogout}>تسجيل الخروج</button>
         </div>
@@ -176,7 +228,7 @@ export default function AcademyDashboard({ onLogout }) {
   );
 }
 
-function exportAcademyExcel(byProvince, perCycleTotals, grandTotal) {
+function exportAcademyExcel(year, byProvince, perCycleTotals, grandTotal) {
   const wb = XLSX.utils.book_new();
 
   PROVINCES.forEach(p => {
@@ -212,5 +264,5 @@ function exportAcademyExcel(byProvince, perCycleTotals, grandTotal) {
   wsA['!cols'] = [{ wch: 42 }, ...METRICS.map(() => ({ wch: 14 })), ...PCT_DEFS.map(() => ({ wch: 14 }))];
   XLSX.utils.book_append_sheet(wb, wsA, "الأكاديمية");
 
-  XLSX.writeFile(wb, "حصيلة_الأكاديمية_مراكش_آسفي.xlsx");
+  XLSX.writeFile(wb, `حصيلة_الأكاديمية_مراكش_آسفي_${year.replace('/', '-')}.xlsx`);
 }

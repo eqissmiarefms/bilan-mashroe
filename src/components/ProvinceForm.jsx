@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { CYCLES, METRICS, PCT_DEFS, emptyProvinceData, sumRaw, pct, fmtPct } from '../constants';
+import { CYCLES, METRICS, PCT_DEFS, emptyProvinceData, sumRaw, pct, fmtPct, SCHOOL_YEARS, getDefaultSchoolYear } from '../constants';
 import { getProvinceData, saveProvinceData } from '../api';
 import * as XLSX from 'xlsx';
 
@@ -13,6 +13,7 @@ function useDebouncedCallback(callback, delay) {
 }
 
 export default function ProvinceForm({ province, onLogout }) {
+  const [year, setYear] = useState(getDefaultSchoolYear());
   const [data, setData] = useState(emptyProvinceData());
   const [loading, setLoading] = useState(true);
   const [saveState, setSaveState] = useState('idle'); // idle | saving | saved | error
@@ -21,19 +22,20 @@ export default function ProvinceForm({ province, onLogout }) {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    getProvinceData(province)
+    setSaveState('idle');
+    getProvinceData(province, year)
       .then(remote => { if (active) setData({ ...emptyProvinceData(), ...remote }); })
-      .catch(() => { if (active) setLoadError('تعذّر تحميل البيانات من الخادوم. تحققوا من الاتصال بالإنترنت.'); })
+      .catch(() => { if (active) setLoadError('تعذّر تحميل البيانات. تحققوا من الاتصال بالإنترنت.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [province]);
+  }, [province, year]);
 
   const doSave = useCallback((nextData) => {
     setSaveState('saving');
-    saveProvinceData(province, nextData)
+    saveProvinceData(province, year, nextData)
       .then(() => setSaveState('saved'))
       .catch(() => setSaveState('error'));
-  }, [province]);
+  }, [province, year]);
 
   const debouncedSave = useDebouncedCallback(doSave, 900);
 
@@ -45,7 +47,7 @@ export default function ProvinceForm({ province, onLogout }) {
   }
 
   if (loading) {
-    return <div className="center-loading"><div className="spinner"></div>جارٍ تحميل بيانات مديرية {province}...</div>;
+    return <div className="center-loading"><div className="spinner"></div>جارٍ تحميل بيانات مديرية {province} — السنة الدراسية {year}...</div>;
   }
 
   const totalRow = sumRaw(CYCLES.map(c => data[c]));
@@ -54,15 +56,18 @@ export default function ProvinceForm({ province, onLogout }) {
     <div className="wrap">
       {loadError && <div className="banner err">{loadError}</div>}
       <div className="banner ok">
-        {saveState === 'saving' && '⏳ جارٍ حفظ التعديلات على الخادوم المشترك...'}
-        {saveState === 'saved' && '✓ تم حفظ آخر تعديلاتكم مباشرة على الخادوم المشترك.'}
+        {saveState === 'saving' && '⏳ جارٍ حفظ التعديلات...'}
+        {saveState === 'saved' && '✓ تم حفظ آخر تعديلاتكم .'}
         {saveState === 'error' && '⚠ تعذّر الحفظ. تحققوا من الاتصال ثم أعيدوا المحاولة (سيُعاد تلقائيًا عند أي تعديل جديد).'}
-        {saveState === 'idle' && `مرحبًا بكم — البيانات معروضة مباشرة من الخادوم المشترك لمديرية ${province}.`}
+        {saveState === 'idle' && `المرجو تعبئة المعطيات المطلوبة بدقة`}
       </div>
 
       <div className="card">
         <div className="card-head">
           <h3><span className="dot"></span>جدول المعطيات — مديرية {province}</h3>
+          <select className="select-filter" value={year} onChange={e => setYear(e.target.value)}>
+            {SCHOOL_YEARS.map(y => <option key={y} value={y}>السنة الدراسية {y}</option>)}
+          </select>
         </div>
         <div className="tbl-scroll">
           <table className="data">
@@ -97,7 +102,7 @@ export default function ProvinceForm({ province, onLogout }) {
       </div>
 
       <div className="card">
-        <div className="card-head"><h3><span className="dot"></span>مؤشرات سريعة لمديرية {province}</h3></div>
+        <div className="card-head"><h3><span className="dot"></span>مؤشرات لمديرية {province}</h3></div>
         <div className="kpi-grid">
           {PCT_DEFS.map(pd => {
             const v = pct(totalRow[pd.num], totalRow[pd.den]);
@@ -112,12 +117,10 @@ export default function ProvinceForm({ province, onLogout }) {
       </div>
 
       <div className="card">
-        <div className="card-head"><h3><span className="dot"></span>نسخة احتياطية محلية</h3></div>
-        <p className="muted" style={{ marginBottom: 14 }}>
-          البيانات محفوظة مباشرة ومشتركة عبر الخادوم؛ هذا الزر اختياري فقط لأخذ نسخة Excel شخصية.
-        </p>
+        <div className="card-head"><h3><span className="dot"></span>تحميل نسخة بصيغة Excel</h3></div>
+        
         <div className="btn-row">
-          <button className="btn btn-gold" onClick={() => exportExcel(province, data, totalRow)}>تصدير نسخة Excel</button>
+          <button className="btn btn-gold" onClick={() => exportExcel(province, year, data, totalRow)}>تحميل نسخة Excel</button>
           <button className="btn btn-ghost" onClick={onLogout}>تسجيل الخروج</button>
         </div>
       </div>
@@ -125,7 +128,7 @@ export default function ProvinceForm({ province, onLogout }) {
   );
 }
 
-function exportExcel(province, data, totalRow) {
+function exportExcel(province, year, data, totalRow) {
   const wb = XLSX.utils.book_new();
   const rows = [["السلك", ...METRICS.map(m => m.label)]];
   CYCLES.forEach(c => rows.push([c, ...METRICS.map(m => data[c][m.key])]));
@@ -133,5 +136,5 @@ function exportExcel(province, data, totalRow) {
   const ws = XLSX.utils.aoa_to_sheet(rows);
   ws['!cols'] = [{ wch: 42 }, ...METRICS.map(() => ({ wch: 16 }))];
   XLSX.utils.book_append_sheet(wb, ws, province.slice(0, 31));
-  XLSX.writeFile(wb, `${province}.xlsx`);
+  XLSX.writeFile(wb, `${province}_${year.replace('/', '-')}.xlsx`);
 }

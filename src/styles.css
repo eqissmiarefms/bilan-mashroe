@@ -35,7 +35,7 @@ input[type=number],input[type=email],input[type=password]{font-family:'Almarai',
   box-shadow:var(--shadow);position:sticky;top:0;z-index:50;
 }
 .topbar .brand{display:flex;align-items:center;gap:14px;}
-.star{width:30px;height:30px;flex:none;}
+.star{flex:none;}
 .brand-text h1{color:#fff;font-size:19px;letter-spacing:.3px;}
 .brand-text span{display:block;font-size:12px;color:var(--gold-light);margin-top:2px;}
 .topbar .ctx{display:flex;align-items:center;gap:10px;font-size:13px;}
@@ -122,6 +122,15 @@ table.data input[type=number]:focus{outline:2px solid var(--majorelle-light);bor
 
 .charts-grid{display:grid;grid-template-columns:1.2fr 1fr;gap:20px;}
 @media (max-width:900px){.charts-grid{grid-template-columns:1fr;}}
+
+.select-filter{
+  padding:9px 14px;border:1.5px solid var(--line);border-radius:9px;background:#fff;
+  font-size:13px;font-weight:700;color:var(--majorelle-dark);min-width:220px;
+}
+.select-filter:focus{outline:none;border-color:var(--majorelle-light);}
+
+.brand-mark{position:relative;flex:none;}
+.brand-logo-img{display:block;width:100%;height:100%;object-fit:contain;border-radius:6px;}
 
 .spinner{
   width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--majorelle);

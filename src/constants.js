@@ -62,3 +62,27 @@ export function fmtPct(v) {
   if (v === null || v === undefined || isNaN(v)) return "—";
   return v.toFixed(1) + "%";
 }
+
+// ============================================================
+// السنوات الدراسية — على غرار قائمة "مسار" (Massar)
+// ============================================================
+
+// يولّد قائمة السنوات الدراسية بدءًا من 2023/2024 وحتى سنتين بعد السنة الدراسية الجارية
+export function generateSchoolYears(startYear = 2023, yearsAhead = 2) {
+  const now = new Date();
+  const currentSchoolYearStart = (now.getMonth() + 1) >= 9 ? now.getFullYear() : now.getFullYear() - 1;
+  const endYear = currentSchoolYearStart + yearsAhead;
+  const years = [];
+  for (let y = startYear; y <= endYear; y++) years.push(`${y}/${y + 1}`);
+  return years;
+}
+
+export const SCHOOL_YEARS = generateSchoolYears();
+
+// السنة الدراسية الجارية حاليًا (أو آخر سنة متوفرة في القائمة كحل بديل)
+export function getDefaultSchoolYear() {
+  const now = new Date();
+  const currentSchoolYearStart = (now.getMonth() + 1) >= 9 ? now.getFullYear() : now.getFullYear() - 1;
+  const label = `${currentSchoolYearStart}/${currentSchoolYearStart + 1}`;
+  return SCHOOL_YEARS.includes(label) ? label : SCHOOL_YEARS[SCHOOL_YEARS.length - 1];
+}
